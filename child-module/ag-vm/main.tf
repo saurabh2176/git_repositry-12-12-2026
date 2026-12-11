@@ -1,4 +1,8 @@
 resource "azurerm_linux_virtual_machine" "vms" {
+#checkov:skip=CKV_AZURE_1:Password authentication is intentionally enabled for this learning pipeline.
+#checkov:skip=CKV_AZURE_178:SSH key authentication will be implemented in a separate pipeline.
+#checkov:skip=CKV_AZURE_149:Password authentication is intentionally enabled for this environment.
+
   for_each              = var.VM
   name                  = each.value.name
   location              = each.value.location
