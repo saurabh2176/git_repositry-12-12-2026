@@ -1,0 +1,249 @@
+name: GIT practical
+
+on:
+  push:
+    branches:
+    - main
+
+  permissions:
+    id-token: write
+    contents: read
+
+  # ==========================================
+  # JOB 1: Scan for secrets and security vulnerabilities
+  # ==========================================
+
+jobs:
+  my_scan_job1:
+    name: My First Scan Job
+    runs-on: self-hosted
+
+    steps:
+
+      # 1. Checkout Repository
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      # 2. Configure Security Tools PATH
+      - name: Configure Security Tools PATH
+        shell: powershell
+        run: |
+          $toolPath = "C:\Program Files\Terraform"
+
+          if (!(Test-Path $toolPath)) {
+            throw "Tools folder not found: $toolPath"
+          }
+
+          $env:Path = "$toolPath;$env:Path"
+          Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+
+      # 3. Verify Installed Tools
+      - name: Verify Installed Tools
+        shell: powershell
+        run: |
+          checkov.exe --version
+          gitleaks.exe version
+          infracost.exe --version
+          terraform.exe version
+          tflint.exe --version
+          tfsec.exe --version
+          trivy.exe --version
+
+      # 4. Gitleaks Secret Scan
+      - name: Gitleaks Secret Scan
+        shell: powershell
+        run: |
+          gitleaks.exe dir . --verbose --redact
+
+      # 5. TFLint Initialization
+      - name: TFLint Init
+        shell: powershell
+        run: |
+          tflint.exe --init
+
+      # 6. TFLint Scan
+      - name: TFLint Scan
+        shell: powershell
+        run: |
+          tflint.exe --recursive
+
+      # 7. tfsec Security Scan
+      - name: tfsec Security Scan
+        shell: powershell
+        run: |
+          tfsec.exe .
+
+      # 8. Trivy Security Scan
+      - name: Trivy Security Scan
+        shell: powershell
+        run: |
+          trivy.exe config . --severity HIGH,CRITICAL --exit-code 1
+
+      # 9. Checkov Security Scan
+      - name: Checkov Security Scan
+        shell: powershell
+        run: |
+          checkov.exe -d . --framework terraform
+
+
+  # ==========================================
+  # JOB 2: TERRAFORM INIT + VALIDATE + PLAN
+  # ==========================================
+
+
+
+jobs:
+  my_INIT_job2:
+    name: Terraform Init Validate and Plan
+    runs-on: self-hosted
+
+    permissions:
+      id-token: write
+      contents: read
+
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+
+    steps:
+      # 1. Checkout Repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      # 2. Setup Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      # 3. Azure OIDC Login
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 4. Verify Azure Login
+      - name: Verify Azure Login
+        shell: powershell
+        run: |
+          az account show
+
+      # 5. Terraform Format
+      - name: Terraform fmt
+        id: fmt
+        run: terraform fmt -check -recursive
+
+      # 6. Terraform Init
+      - name: Terraform Init
+        id: init
+        run: terraform init -input=false
+
+      # 7. Terraform Validate
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate -no-color
+
+      # 8. Terraform Plan
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -no-color -input=false
+
+      # 9. Upload Plan and Lock File
+      - name: Upload Terraform Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: |
+            tfplan
+            .terraform.lock.hcl
+          retention-days: 1
+          if-no-files-found: error
+
+
+# ==========================================
+# JOB 3: MANUAL APPROVAL + TERRAFORM APPLY
+# ==========================================
+
+jobs:
+  my_APPLY_job3:
+    name: MANUAL APPROVAL TERRAFORM APPLY
+    runs-on: self-hosted
+
+    permissions:
+      id-token: write
+      contents: read
+
+    # Must match the actual Plan Job ID
+    needs: my_INIT_job2
+
+    # GitHub Environment Approval
+    environment:
+      name: main
+
+    if: github.ref == 'refs/heads/main'
+
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+
+    steps:
+      # 1. Checkout Same Commit
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+
+      # 2. Configure Terraform PATH
+      - name: Configure Terraform PATH
+        shell: powershell
+        run: |
+          $toolPath = "C:\Program Files\Terraform"
+
+          if (!(Test-Path $toolPath)) {
+            throw "Terraform tools folder not found"
+          }
+
+          $env:Path = "$toolPath;$env:Path"
+          Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+
+      # 3. Azure OIDC Login
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 4. Verify Azure Login
+      - name: Verify Azure Login
+        shell: powershell
+        run: |
+          az account show
+
+      # 5. Download Terraform Plan Artifact
+      - name: Download Terraform Plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan
+          path: .
+
+      # 6. Terraform Init
+      - name: Terraform Init
+        shell: powershell
+        run: |
+          terraform.exe init -input=false
+
+      # 7. Terraform Apply
+      - name: Terraform Apply
+        shell: powershell
+        run: |
+          terraform.exe apply -input=false -auto-approve tfplan
