@@ -7,13 +7,13 @@ resource "azurerm_network_interface" "nic" {
   location            = each.value.location
   resource_group_name = each.value.resource_group_name
 
-  ip_configuration {
-    name = each.value.ip_configuration.name
+ip_configuration {
+  name = each.value.ip_configuration.name
 
-    subnet_id = data.azurerm_subnet.subnets[each.key].id
+  subnet_id = data.azurerm_subnet.subnets[each.key].id
 
-    private_ip_address_allocation = each.value.ip_configuration.private_ip_address_allocation
-  }
+  private_ip_address_allocation = each.value.ip_configuration.private_ip_address_allocation
+}
 }
 
 
