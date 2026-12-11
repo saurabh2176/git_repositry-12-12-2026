@@ -1,9 +1,14 @@
+variable "rg" {
+  type = any
+}
 
-variable "rg" {}
+variable "vnet1" {
+  type = any
+}
 
-variable "vnet1" {}
-
-variable "snet1" {}
+variable "snet1" {
+  type = any
+}
 
 # VM credentials retrieved from Azure Key Vault through GitHub Actions
 variable "admin_username" {
@@ -20,12 +25,29 @@ variable "admin_password" {
 
 variable "NSG1" {
   description = "NSG configuration for Preprod environment"
+  type        = any
 }
 
-variable "public_ip1" {}
+variable "public_ip1" {
+  type = any
+}
 
 variable "NIC1" {
   description = "NIC configuration for Preprod environment"
+
+  type = map(object({
+    name                = string
+    location            = string
+    resource_group_name = string
+    vnet_name           = string
+    subnet_name         = string
+    nsg_name            = string
+
+    ip_configuration = object({
+      name                          = string
+      private_ip_address_allocation = string
+    })
+  }))
 }
 
 variable "vm1" {
@@ -53,15 +75,8 @@ variable "vm1" {
   }))
 }
 
-variable "vm_nic_data1" {
-  description = "Existing NIC configuration"
-
-  type = map(object({
-    name                = string
-    resource_group_name = string
-  }))
-}
 
 variable "LB1" {
   description = "Load Balancer Configuration"
+  type        = any
 }

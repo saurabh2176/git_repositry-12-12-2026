@@ -180,23 +180,7 @@ NIC1 = {
     }
   }
 }
-vm_nic_data1 = {
 
-  nic1 = {
-    name                = "frontend-nic"
-    resource_group_name = "rg-preprod"
-  }
-
-  nic2 = {
-    name                = "backend-nic"
-    resource_group_name = "rg-preprod"
-  }
-
-  nic3 = {
-    name                = "database-nic"
-    resource_group_name = "rg-preprod"
-  }
-}
 
 
 vm1 = {
