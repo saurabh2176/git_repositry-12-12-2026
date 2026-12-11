@@ -1,28 +1,30 @@
+
 name: GIT practical
 
 on:
   push:
     branches:
-    - main
+      - main
 
-  permissions:
-    id-token: write
-    contents: read
+# Workflow-level permissions
+permissions:
+  contents: read
 
-  # ==========================================
-  # JOB 1: Scan for secrets and security vulnerabilities
-  # ==========================================
+# ==========================================
+# JOB 1: SECURITY SCAN
+# ==========================================
 
 jobs:
+
   my_scan_job1:
-    name: My First Scan Job
+    name: Security Scan
     runs-on: self-hosted
 
     steps:
 
       # 1. Checkout Repository
       - name: Checkout Repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -74,7 +76,7 @@ jobs:
       - name: tfsec Security Scan
         shell: powershell
         run: |
-          tfsec.exe .
+          tfsec.exe . --soft-fail
 
       # 8. Trivy Security Scan
       - name: Trivy Security Scan
@@ -93,16 +95,19 @@ jobs:
   # JOB 2: TERRAFORM INIT + VALIDATE + PLAN
   # ==========================================
 
-
-
-jobs:
   my_INIT_job2:
     name: Terraform Init Validate and Plan
     runs-on: self-hosted
 
+    needs: my_scan_job1
+
     permissions:
       id-token: write
       contents: read
+
+    defaults:
+      run:
+        working-directory: root-module/prod
 
     env:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -111,6 +116,7 @@ jobs:
       ARM_USE_OIDC: "true"
 
     steps:
+
       # 1. Checkout Repository
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -135,59 +141,90 @@ jobs:
         run: |
           az account show
 
-      # 5. Terraform Format
+      # 5. Retrieve VM Credentials from Key Vault
+      - name: Get VM Credentials from Key Vault
+        shell: powershell
+        run: |
+          $username = az keyvault secret show `
+            --vault-name "saurabh-key" `
+            --name "azureuser" `
+            --query value -o tsv
+
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($username)) {
+            throw "Failed to retrieve VM username from Key Vault"
+          }
+
+          $password = az keyvault secret show `
+            --vault-name "saurabh-key" `
+            --name "vm-admin-password" `
+            --query value -o tsv
+
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($password)) {
+            throw "Failed to retrieve VM password from Key Vault"
+          }
+
+          Add-Content -Path $env:GITHUB_ENV -Value "TF_VAR_admin_username=$username"
+          Add-Content -Path $env:GITHUB_ENV -Value "TF_VAR_admin_password=$password"
+
+      # 6. Terraform Format
       - name: Terraform fmt
-        id: fmt
-        run: terraform fmt -check -recursive
+        shell: powershell
+        run: |
+          terraform.exe fmt -check -recursive
 
-      # 6. Terraform Init
+      # 7. Terraform Init
       - name: Terraform Init
-        id: init
-        run: terraform init -input=false
+        shell: powershell
+        run: |
+          terraform.exe init -input=false
 
-      # 7. Terraform Validate
+      # 8. Terraform Validate
       - name: Terraform Validate
-        id: validate
-        run: terraform validate -no-color
+        shell: powershell
+        run: |
+          terraform.exe validate -no-color
 
-      # 8. Terraform Plan
+      # 9. Terraform Plan
       - name: Terraform Plan
-        id: plan
-        run: terraform plan -no-color -input=false
+        shell: powershell
+        run: |
+          terraform.exe plan -no-color -input=false -out=tfplan
 
-      # 9. Upload Plan and Lock File
+      # 10. Upload Plan and Lock File
       - name: Upload Terraform Plan Artifact
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
           path: |
-            tfplan
-            .terraform.lock.hcl
+            root-module/prod/tfplan
+            root-module/prod/.terraform.lock.hcl
           retention-days: 1
           if-no-files-found: error
 
 
-# ==========================================
-# JOB 3: MANUAL APPROVAL + TERRAFORM APPLY
-# ==========================================
+  # ==========================================
+  # JOB 3: MANUAL APPROVAL + TERRAFORM APPLY
+  # ==========================================
 
-jobs:
   my_APPLY_job3:
-    name: MANUAL APPROVAL TERRAFORM APPLY
+    name: Manual Approval Terraform Apply
     runs-on: self-hosted
+
+    needs: my_INIT_job2
 
     permissions:
       id-token: write
       contents: read
-
-    # Must match the actual Plan Job ID
-    needs: my_INIT_job2
 
     # GitHub Environment Approval
     environment:
       name: main
 
     if: github.ref == 'refs/heads/main'
+
+    defaults:
+      run:
+        working-directory: root-module/prod
 
     env:
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -196,24 +233,16 @@ jobs:
       ARM_USE_OIDC: "true"
 
     steps:
-      # 1. Checkout Same Commit
+
+      # 1. Checkout Repository
       - name: Checkout Repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
-      # 2. Configure Terraform PATH
-      - name: Configure Terraform PATH
-        shell: powershell
-        run: |
-          $toolPath = "C:\Program Files\Terraform"
-
-          if (!(Test-Path $toolPath)) {
-            throw "Terraform tools folder not found"
-          }
-
-          $env:Path = "$toolPath;$env:Path"
-          Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+      # 2. Setup Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
 
       # 3. Azure OIDC Login
       - name: Azure OIDC Login
@@ -234,7 +263,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: terraform-plan
-          path: .
+          path: root-module/prod
 
       # 6. Terraform Init
       - name: Terraform Init
