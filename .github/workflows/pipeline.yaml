@@ -216,12 +216,6 @@ jobs:
       id-token: write
       contents: read
 
-    # GitHub Environment Approval
-    environment:
-      name: main
-
-    if: github.ref == 'refs/heads/main'
-
     defaults:
       run:
         working-directory: root-module/prod
