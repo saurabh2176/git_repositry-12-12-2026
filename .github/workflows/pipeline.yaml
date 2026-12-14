@@ -48,8 +48,9 @@ jobs:
       # 4. Gitleaks Secret Scan
       - name: Gitleaks Secret Scan
         uses: gitleaks/gitleaks-action@v3
-        with:
-          config-path: security/.gitleaks.toml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: security/.gitleaks.toml
 
       # 5. TFLint Initialization
       - name: Init TFLint
