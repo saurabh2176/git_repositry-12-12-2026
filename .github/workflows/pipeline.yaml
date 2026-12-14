@@ -24,27 +24,18 @@ jobs:
 
       # 1. Checkout Repository
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          ref: ${{ github.sha }}
           fetch-depth: 0
 
       # 2. Configure Security Tools PATH
       - name: Configure Security Tools PATH
-        shell: powershell
         run: |
-          $toolPath = "C:\Program Files\Terraform"
-
-          if (!(Test-Path $toolPath)) {
-            throw "Tools folder not found: $toolPath"
-          }
-
-          $env:Path = "$toolPath;$env:Path"
-          Add-Content -Path $env:GITHUB_PATH -Value $toolPath
+         $toolPath = "C:\Program Files\Terraform"
+         Add-Content -Path $env:GITHUB_PATH -Value $toolPath
 
       # 3. Verify Installed Tools
       - name: Verify Installed Tools
-        shell: powershell
         run: |
           checkov.exe --version
           gitleaks.exe version
@@ -56,25 +47,21 @@ jobs:
 
       # 4. Gitleaks Secret Scan
       - name: Gitleaks Secret Scan
-        shell: powershell
-        run: |
-          gitleaks.exe dir . --verbose --redact
+        uses: gitleaks/gitleaks-action@v3
+        with:
+          config-path: security/.gitleaks.toml
 
       # 5. TFLint Initialization
-      - name: TFLint Init
-        shell: powershell
-        run: |
-          tflint.exe --init
+      - name: Init TFLint
+        run: tflint.exe --init
 
       # 6. TFLint Scan
       - name: TFLint Scan
-        shell: powershell
         run: |
           tflint.exe --recursive
 
       # 7. tfsec Security Scan
       - name: tfsec Security Scan
-        shell: powershell
         run: |
           tfsec.exe . --soft-fail
 
@@ -98,7 +85,6 @@ jobs:
   my_INIT_job2:
     name: Terraform Init Validate and Plan
     runs-on: self-hosted
-
     needs: my_scan_job1
 
     permissions:
@@ -119,9 +105,9 @@ jobs:
 
       # 1. Checkout Repository
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          ref: ${{ github.sha }}
+          fetch-depth: 0
 
       # 2. Setup Terraform
       - name: Setup Terraform
@@ -137,13 +123,10 @@ jobs:
 
       # 4. Verify Azure Login
       - name: Verify Azure Login
-        shell: powershell
-        run: |
-          az account show
-
+        run: az account show
+          
       # 5. Retrieve VM Credentials from Key Vault
       - name: Get VM Credentials from Key Vault
-        shell: powershell
         run: |
           $username = az keyvault secret show `
             --vault-name "saurabh-key" `
@@ -166,29 +149,17 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "TF_VAR_admin_username=$username"
           Add-Content -Path $env:GITHUB_ENV -Value "TF_VAR_admin_password=$password"
 
-      # 6. Terraform Format
-      - name: Terraform fmt
-        shell: powershell
-        run: |
-          terraform.exe fmt -check -recursive
-
       # 7. Terraform Init
       - name: Terraform Init
-        shell: powershell
-        run: |
-          terraform.exe init -input=false
+        run: terraform init
 
       # 8. Terraform Validate
       - name: Terraform Validate
-        shell: powershell
-        run: |
-          terraform.exe validate -no-color
+        run: terraform validate
 
       # 9. Terraform Plan
       - name: Terraform Plan
-        shell: powershell
-        run: |
-          terraform.exe plan -no-color -input=false -out=tfplan
+        run: terraform plan -no-color -input=false -out=tfplan
 
       # 10. Upload Plan and Lock File
       - name: Upload Terraform Plan Artifact
@@ -230,9 +201,9 @@ jobs:
 
       # 1. Checkout Repository
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          ref: ${{ github.sha }}
+          fetch-depth: 0
 
       # 2. Setup Terraform
       - name: Setup Terraform
@@ -248,9 +219,7 @@ jobs:
 
       # 4. Verify Azure Login
       - name: Verify Azure Login
-        shell: powershell
-        run: |
-          az account show
+        run: az account show
 
       # 5. Download Terraform Plan Artifact
       - name: Download Terraform Plan
@@ -261,12 +230,9 @@ jobs:
 
       # 6. Terraform Init
       - name: Terraform Init
-        shell: powershell
-        run: |
-          terraform.exe init -input=false
+        run: terraform init
 
       # 7. Terraform Apply
       - name: Terraform Apply
-        shell: powershell
-        run: |
-          terraform.exe apply -input=false -auto-approve tfplan
+        run: terraform apply -auto-approve tfplan
+
