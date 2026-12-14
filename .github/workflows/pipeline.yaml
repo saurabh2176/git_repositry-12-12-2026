@@ -47,10 +47,35 @@ jobs:
 
       # 4. Gitleaks Secret Scan
       - name: Gitleaks Secret Scan
-        uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_CONFIG: security/.gitleaks.toml
+        run: |
+          $version = "8.24.3"
+
+          $zipPath = "$env:RUNNER_TEMP\gitleaks.zip"
+          $extractPath = "$env:RUNNER_TEMP\gitleaks"
+
+          $url = "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_windows_x64.zip"
+
+          Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+
+          Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
+
+          $gitleaks = "$extractPath\gitleaks.exe"
+
+          if (!(Test-Path $gitleaks)) {
+            throw "Gitleaks.exe not found"
+          }
+
+          if (!(Test-Path "security/.gitleaks.toml")) {
+            throw "Gitleaks configuration file not found"
+          }
+
+          & $gitleaks version
+
+          & $gitleaks git --config "security/.gitleaks.toml" .
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Gitleaks scan failed or secrets were detected"
+          }
 
       # 5. TFLint Initialization
       - name: Init TFLint
